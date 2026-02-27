@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Snake</title>
+  <style>
+    :root {
+      --bg-0: #070b14;
+      --bg-1: #0e1730;
+      --text: #e8f1ff;
+      --muted: #9db1d4;
+      --panel: rgba(13, 20, 38, 0.76);
+      --arena-border: rgba(124, 167, 255, 0.32);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(80vmax 80vmax at 50% -20%, rgba(92, 156, 255, 0.11), transparent 60%),
+        radial-gradient(65vmax 50vmax at 100% 0%, rgba(95, 227, 255, 0.09), transparent 65%),
+        linear-gradient(180deg, var(--bg-1), var(--bg-0) 60%);
+      overflow: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 34%, rgba(0, 0, 0, 0.58) 100%);
+    }
+
+    .app {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+    }
+
+    .shell {
+      width: min(92vw, 760px);
+      display: grid;
+      gap: 14px;
+      justify-items: center;
+    }
+
+    .hud {
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 14px;
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(156, 188, 255, 0.2);
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3), inset 0 0 18px rgba(104, 164, 255, 0.09);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.03em;
+    }
+
+    .brand {
+      font-weight: 600;
+      color: #dbe9ff;
+      opacity: 0.95;
+    }
+
+    .score-wrap {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .score, .best {
+      font-size: 1.03rem;
+      font-weight: 700;
+      color: #f3f8ff;
+      text-shadow: 0 0 14px rgba(96, 216, 255, 0.38);
+    }
+
+    .best {
+      color: #cfe4ff;
+      opacity: 0.92;
+      font-weight: 600;
+    }
+
+    .arena-wrap {
+      position: relative;
+      border-radius: 20px;
+      padding: 14px;
+      background: linear-gradient(160deg, rgba(93, 142, 237, 0.16), rgba(44, 86, 147, 0.07));
+      border: 1px solid var(--arena-border);
+      box-shadow: 0 20px 42px rgba(0, 0, 0, 0.45), 0 0 30px rgba(96, 216, 255, 0.1), inset 0 0 34px rgba(14, 27, 53, 0.7);
+    }
+
+    canvas {
+      display: block;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #0b1223 0%, #080f1f 100%);
+      box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(140, 176, 255, 0.08), 0 0 24px rgba(85, 145, 255, 0.16);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 14px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 320ms ease, transform 320ms ease;
+      opacity: 0;
+      transform: scale(0.985);
+      background: radial-gradient(circle at center, rgba(10, 22, 46, 0.62) 0%, rgba(6, 11, 22, 0.86) 72%);
+    }
+
+    .overlay.visible { opacity: 1; transform: scale(1); }
+
+    .overlay-card {
+      display: grid;
+      gap: 10px;
+      padding: 22px 28px;
+      border-radius: 16px;
+      border: 1px solid rgba(121, 173, 255, 0.32);
+      background: rgba(12, 22, 40, 0.58);
+      box-shadow: 0 0 26px rgba(89, 173, 255, 0.2);
+      max-width: 85%;
+    }
+
+    .overlay h1, .overlay h2, .overlay p { margin: 0; }
+
+    .overlay h1, .overlay h2 {
+      letter-spacing: 0.04em;
+      font-weight: 700;
+    }
+
+    .overlay h1 {
+      font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+      color: #f1f6ff;
+      text-shadow: 0 0 20px rgba(116, 220, 255, 0.36);
+    }
+
+    .overlay h2 {
+      font-size: clamp(1.3rem, 2.3vw, 1.9rem);
+      color: #ffd8df;
+      text-shadow: 0 0 18px rgba(255, 101, 128, 0.32);
+    }
+
+    .overlay p {
+      color: var(--muted);
+      font-size: 0.98rem;
+      line-height: 1.4;
+    }
+
+    .overlay .hint {
+      color: #e7f2ff;
+      font-weight: 600;
+      text-shadow: 0 0 14px rgba(117, 203, 255, 0.24);
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="shell">
+      <header class="hud">
+        <div class="brand">Neon Snake</div>
+        <div class="score-wrap">
+          <div class="best" id="best">Best: 0</div>
+          <div class="score" id="score">Score: 0</div>
+        </div>
+      </header>
+
+      <div class="arena-wrap">
+        <canvas id="game" width="700" height="700" aria-label="Snake game"></canvas>
+
+        <div class="overlay visible" id="startOverlay">
+          <div class="overlay-card">
+            <h1>Ready to Slither</h1>
+            <p>Use Arrow Keys to move. Eat glowing orbs and avoid the walls and your tail.</p>
+            <p class="hint">Press any Arrow Key to start</p>
+          </div>
+        </div>
+
+        <div class="overlay" id="gameOverOverlay">
+          <div class="overlay-card">
+            <h2>Game Over</h2>
+            <p id="finalScore">Final Score: 0</p>
+            <p class="hint">Press Space to Restart</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const CONFIG = {
+      gridSize: 25,
+      canvasSize: 700,
+      baseStepMs: 138,
+      minStepMs: 78,
+      speedGainMs: 1.8,
+      sparkleCount: 18,
+      maxSparkleLife: 540,
+      deathFlashMs: 380,
+      headLiftPx: 1.1
+    };
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const startOverlay = document.getElementById("startOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const finalScoreEl = document.getElementById("finalScore");
+
+    const cellSize = CONFIG.canvasSize / CONFIG.gridSize;
+
+    let snake = [];
+    let prevSnake = [];
+    let direction = { x: 1, y: 0 };
+    let queuedDirection = { x: 1, y: 0 };
+    let pendingTurn = null;
+    let food = { x: 12, y: 12 };
+    let score = 0;
+    let bestScore = Number(localStorage.getItem("neon-snake-best") || 0);
+    let running = false;
+    let gameOver = false;
+    let lastTime = 0;
+    let tickAccum = 0;
+    let stepMs = CONFIG.baseStepMs;
+    let deathFlashUntil = 0;
+    let sparkles = [];
+
+    function cloneSnake(segments) {
+      return segments.map((segment) => ({ x: segment.x, y: segment.y }));
+    }
+
+    function resetGame() {
+      const mid = Math.floor(CONFIG.gridSize / 2);
+      snake = [
+        { x: mid - 2, y: mid },
+        { x: mid - 1, y: mid },
+        { x: mid, y: mid }
+      ];
+      prevSnake = cloneSnake(snake);
+      direction = { x: 1, y: 0 };
+      queuedDirection = { x: 1, y: 0 };
+      pendingTurn = null;
+      score = 0;
+      stepMs = CONFIG.baseStepMs;
+      tickAccum = 0;
+      running = false;
+      gameOver = false;
+      deathFlashUntil = 0;
+      updateScore();
+      updateBest();
+      spawnFood();
+      startOverlay.classList.add("visible");
+      gameOverOverlay.classList.remove("visible");
+    }
+
+    function updateScore() {
+      scoreEl.textContent = `Score: ${score}`;
+    }
+
+    function updateBest() {
+      bestEl.textContent = `Best: ${bestScore}`;
+    }
+
+    function sameCell(a, b) {
+      return a.x === b.x && a.y === b.y;
+    }
+
+    function randomCell() {
+      return {
+        x: Math.floor(Math.random() * CONFIG.gridSize),
+        y: Math.floor(Math.random() * CONFIG.gridSize)
+      };
+    }
+
+    function spawnFood() {
+      let next = randomCell();
+      while (snake.some((segment) => sameCell(segment, next))) {
+        next = randomCell();
+      }
+      food = next;
+
+      sparkles = Array.from({ length: CONFIG.sparkleCount }, () => {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 18 + Math.random() * 54;
+        return {
+          x: (food.x + 0.5) * cellSize,
+          y: (food.y + 0.5) * cellSize,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 200 + Math.random() * (CONFIG.maxSparkleLife - 200),
+          age: 0,
+          radius: 1 + Math.random() * 2
+        };
+      });
+    }
+
+    function queueDirection(nextDirection) {
+      const isOpposite = direction.x + nextDirection.x === 0 && direction.y + nextDirection.y === 0;
+      if (isOpposite) return;
+      pendingTurn = nextDirection;
+      if (!running && !gameOver) {
+        running = true;
+        startOverlay.classList.remove("visible");
+      }
+    }
+
+    function handleKeydown(event) {
+      switch (event.key) {
+        case "ArrowUp":
+          event.preventDefault();
+          queueDirection({ x: 0, y: -1 });
+          break;
+        case "ArrowDown":
+          event.preventDefault();
+          queueDirection({ x: 0, y: 1 });
+          break;
+        case "ArrowLeft":
+          event.preventDefault();
+          queueDirection({ x: -1, y: 0 });
+          break;
+        case "ArrowRight":
+          event.preventDefault();
+          queueDirection({ x: 1, y: 0 });
+          break;
+        case " ":
+          event.preventDefault();
+          if (gameOver) resetGame();
+          break;
+        default:
+          break;
+      }
+    }
+
+    function willCollide(nextHead, willGrow) {
+      const hitWall = nextHead.x < 0 || nextHead.y < 0 || nextHead.x >= CONFIG.gridSize || nextHead.y >= CONFIG.gridSize;
+      if (hitWall) return true;
+
+      const bodyToCheck = willGrow ? snake : snake.slice(1);
+      return bodyToCheck.some((segment) => sameCell(segment, nextHead));
+    }
+
+    function endGame() {
+      gameOver = true;
+      running = false;
+      deathFlashUntil = performance.now() + CONFIG.deathFlashMs;
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem("neon-snake-best", String(bestScore));
+      }
+      updateBest();
+      finalScoreEl.textContent = `Final Score: ${score}`;
+      gameOverOverlay.classList.add("visible");
+    }
+
+    function tickGame() {
+      prevSnake = cloneSnake(snake);
+
+      if (pendingTurn) {
+        queuedDirection = pendingTurn;
+        pendingTurn = null;
+      }
+      direction = queuedDirection;
+
+      const head = snake[snake.length - 1];
+      const nextHead = { x: head.x + direction.x, y: head.y + direction.y };
+      const willGrow = sameCell(nextHead, food);
+
+      if (willCollide(nextHead, willGrow)) {
+        endGame();
+        return;
+      }
+
+      snake.push(nextHead);
+
+      if (willGrow) {
+        score += 1;
+        updateScore();
+        stepMs = Math.max(CONFIG.minStepMs, stepMs - CONFIG.speedGainMs);
+        spawnFood();
+      } else {
+        snake.shift();
+      }
+    }
+
+    function updateSparkles(deltaMs) {
+      sparkles = sparkles.filter((particle) => {
+        particle.age += deltaMs;
+        particle.x += (particle.vx * deltaMs) / 1000;
+        particle.y += (particle.vy * deltaMs) / 1000;
+        return particle.age < particle.life;
+      });
+    }
+
+    function roundedRectPath(x, y, w, h, radius) {
+      const r = Math.min(radius, w * 0.5, h * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawGrid() {
+      ctx.save();
+      ctx.strokeStyle = "rgba(152, 192, 255, 0.055)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i < CONFIG.gridSize; i += 1) {
+        const p = i * cellSize;
+        ctx.beginPath();
+        ctx.moveTo(p, 0);
+        ctx.lineTo(p, CONFIG.canvasSize);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, p);
+        ctx.lineTo(CONFIG.canvasSize, p);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawBorders() {
+      ctx.save();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "rgba(114, 172, 255, 0.24)";
+      roundedRectPath(2, 2, CONFIG.canvasSize - 4, CONFIG.canvasSize - 4, 11);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawFood(now) {
+      const cx = (food.x + 0.5) * cellSize;
+      const cy = (food.y + 0.5) * cellSize;
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.0062);
+      const radius = cellSize * (0.18 + pulse * 0.07);
+
+      const glow = ctx.createRadialGradient(cx, cy, radius * 0.2, cx, cy, radius * 3.4);
+      glow.addColorStop(0, "rgba(255, 153, 196, 1)");
+      glow.addColorStop(0.5, "rgba(255, 101, 160, 0.82)");
+      glow.addColorStop(1, "rgba(255, 101, 160, 0)");
+
+      ctx.save();
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * 3.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ff8db8";
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawSparkles() {
+      ctx.save();
+      for (const particle of sparkles) {
+        const alpha = Math.max(0, 1 - particle.age / particle.life);
+        ctx.fillStyle = `rgba(173, 229, 255, ${alpha * 0.8})`;
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.radius * alpha, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawSnake(now, alpha) {
+      const from = prevSnake.length === snake.length ? prevSnake : cloneSnake(snake);
+      const segmentPad = cellSize * 0.09;
+      const bodyRadius = cellSize * 0.28;
+      const wobble = Math.sin(now * 0.008) * CONFIG.headLiftPx;
+
+      ctx.save();
+      ctx.shadowColor = "rgba(93, 224, 255, 0.52)";
+      ctx.shadowBlur = 17;
+
+      snake.forEach((segment, index) => {
+        const prev = from[index] || segment;
+        const interpX = prev.x + (segment.x - prev.x) * alpha;
+        const interpY = prev.y + (segment.y - prev.y) * alpha;
+        const t = index / Math.max(1, snake.length - 1);
+        const x = interpX * cellSize + segmentPad;
+        const y = interpY * cellSize + segmentPad;
+        const size = cellSize - segmentPad * 2;
+        const lift = index === snake.length - 1 ? wobble : 0;
+
+        const gradient = ctx.createLinearGradient(x, y, x + size, y + size);
+        gradient.addColorStop(0, `hsl(${196 - t * 18}, 95%, ${index === snake.length - 1 ? 70 : 58 - t * 10}%)`);
+        gradient.addColorStop(1, `hsl(${170 - t * 12}, 84%, ${index === snake.length - 1 ? 58 : 47 - t * 8}%)`);
+
+        ctx.fillStyle = gradient;
+        roundedRectPath(x, y + lift, size, size, bodyRadius);
+        ctx.fill();
+      });
+
+      const head = snake[snake.length - 1];
+      const prevHead = from[from.length - 1] || head;
+      const headX = (prevHead.x + (head.x - prevHead.x) * alpha) * cellSize;
+      const headY = (prevHead.y + (head.y - prevHead.y) * alpha) * cellSize;
+      const eyeOffsetX = direction.x * cellSize * 0.14;
+      const eyeOffsetY = direction.y * cellSize * 0.14;
+      const eyeGap = cellSize * 0.3;
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(7, 18, 38, 0.92)";
+      const eyeBaseX = headX + cellSize * 0.35 + eyeOffsetX;
+      const eyeBaseY = headY + cellSize * 0.35 + eyeOffsetY;
+
+      ctx.beginPath();
+      ctx.arc(eyeBaseX, eyeBaseY, cellSize * 0.07, 0, Math.PI * 2);
+      ctx.arc(eyeBaseX + eyeGap, eyeBaseY, cellSize * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawDeathFlash(now) {
+      const remaining = deathFlashUntil - now;
+      if (remaining <= 0) return;
+      const alpha = Math.min(1, remaining / CONFIG.deathFlashMs);
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 96, 129, ${alpha * 0.25})`;
+      ctx.fillRect(0, 0, CONFIG.canvasSize, CONFIG.canvasSize);
+      ctx.restore();
+    }
+
+    function render(now) {
+      ctx.clearRect(0, 0, CONFIG.canvasSize, CONFIG.canvasSize);
+      const alpha = Math.min(1, tickAccum / stepMs);
+
+      drawGrid();
+      drawBorders();
+      drawFood(now);
+      drawSparkles();
+      drawSnake(now, alpha);
+      drawDeathFlash(now);
+    }
+
+    function frame(now) {
+      const deltaMs = lastTime ? now - lastTime : 16;
+      lastTime = now;
+
+      if (running && !gameOver) {
+        tickAccum += deltaMs;
+        while (tickAccum >= stepMs) {
+          tickAccum -= stepMs;
+          tickGame();
+          if (gameOver) break;
+        }
+      }
+
+      updateSparkles(deltaMs);
+      render(now);
+      requestAnimationFrame(frame);
+    }
+
+    document.addEventListener("keydown", handleKeydown, { passive: false });
+
+    resetGame();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
